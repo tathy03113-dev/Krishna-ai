@@ -1,0 +1,2605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>Universal AI Chat</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Marked.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      background: #fff;
+    }
+
+    button,
+    textarea,
+    input {
+      font: inherit;
+    }
+
+    textarea {
+      resize: none;
+    }
+
+    .safe-bottom {
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .sidebar-transition {
+      transition: transform 0.25s ease, width 0.25s ease;
+    }
+
+    .overlay {
+      transition: opacity 0.2s ease;
+    }
+
+    .message-content {
+      line-height: 1.65;
+      overflow-wrap: anywhere;
+    }
+
+    .message-content p {
+      margin: 0 0 0.8rem;
+    }
+
+    .message-content p:last-child {
+      margin-bottom: 0;
+    }
+
+    .message-content ul,
+    .message-content ol {
+      margin: 0.5rem 0 1rem 1.4rem;
+    }
+
+    .message-content ul {
+      list-style: disc;
+    }
+
+    .message-content ol {
+      list-style: decimal;
+    }
+
+    .message-content h1,
+    .message-content h2,
+    .message-content h3 {
+      font-weight: 700;
+      margin: 1rem 0 0.5rem;
+    }
+
+    .message-content h1 {
+      font-size: 1.4rem;
+    }
+
+    .message-content h2 {
+      font-size: 1.2rem;
+    }
+
+    .message-content h3 {
+      font-size: 1.05rem;
+    }
+
+    .message-content a {
+      text-decoration: underline;
+    }
+
+    .message-content blockquote {
+      border-left: 3px solid #9ca3af;
+      padding-left: 1rem;
+      margin: 0.8rem 0;
+      color: #6b7280;
+    }
+
+    .message-content pre {
+      background: #111827;
+      color: #f9fafb;
+      padding: 1rem;
+      border-radius: 0.75rem;
+      overflow-x: auto;
+      margin: 0.8rem 0;
+      font-size: 0.85rem;
+    }
+
+    .message-content code {
+      font-family: Consolas, Monaco, monospace;
+    }
+
+    .message-content :not(pre) > code {
+      background: rgba(127, 127, 127, 0.15);
+      padding: 0.15rem 0.35rem;
+      border-radius: 0.3rem;
+      font-size: 0.9em;
+    }
+
+    .typing-dot {
+      animation: blink 1.2s infinite;
+    }
+
+    .typing-dot:nth-child(2) {
+      animation-delay: 0.2s;
+    }
+
+    .typing-dot:nth-child(3) {
+      animation-delay: 0.4s;
+    }
+
+    @keyframes blink {
+      0%, 60%, 100% {
+        opacity: 0.25;
+      }
+      30% {
+        opacity: 1;
+      }
+    }
+
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: #d1d5db;
+      border-radius: 10px;
+    }
+
+    .dark .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: #4b5563;
+    }
+
+    .sidebar-item {
+      transition: background 0.15s ease;
+    }
+
+    .sidebar-item:hover {
+      background: rgba(127, 127, 127, 0.1);
+    }
+
+    .send-button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    #loading {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #fff;
+      color: #111827;
+      font-size: 1rem;
+    }
+
+    body.dark #loading {
+      background: #111827;
+      color: #f9fafb;
+    }
+
+    @media (max-width: 767px) {
+      .mobile-sidebar {
+        position: fixed;
+        z-index: 50;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: min(86vw, 320px);
+        transform: translateX(-105%);
+      }
+
+      .mobile-sidebar.open {
+        transform: translateX(0);
+      }
+
+      .mobile-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        background: rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    @media (min-width: 768px) {
+      .mobile-overlay {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+
+<body class="bg-white text-gray-900">
+
+  <!-- Fallback loader -->
+  <div id="loading">Loading App...</div>
+
+  <div id="app" class="min-h-screen flex bg-white text-gray-900">
+
+    <!-- Mobile overlay -->
+    <div
+      id="mobileOverlay"
+      class="mobile-overlay hidden"
+      aria-hidden="true">
+    </div>
+
+    <!-- SIDEBAR -->
+    <aside
+      id="sidebar"
+      class="mobile-sidebar sidebar-transition w-72 shrink-0 border-r border-gray-200 bg-gray-50 flex flex-col md:relative md:translate-x-0">
+
+      <!-- Sidebar header -->
+      <div class="p-3 flex items-center justify-between">
+        <button
+          id="sidebarClose"
+          class="md:hidden w-9 h-9 rounded-full hover:bg-gray-200 flex items-center justify-center"
+          aria-label="Close sidebar">
+          ✕
+        </button>
+
+        <button
+          id="newChatBtn"
+          class="flex-1 md:flex-none md:w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white border border-gray-200 hover:bg-gray-100 shadow-sm">
+          <span class="text-lg">＋</span>
+          <span>New Chat</span>
+        </button>
+      </div>
+
+      <!-- Search -->
+      <div class="px-3 pb-3">
+        <div class="relative">
+          <span class="absolute left-3 top-2.5 text-gray-400">⌕</span>
+          <input
+            id="chatSearch"
+            type="text"
+            placeholder="Search chats..."
+            class="w-full rounded-xl border border-gray-200 bg-white py-2 pl-9 pr-3 outline-none focus:ring-2 focus:ring-gray-300">
+        </div>
+      </div>
+
+      <!-- Chat history -->
+      <div class="px-3 text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2">
+        Recent chats
+      </div>
+
+      <div
+        id="chatList"
+        class="flex-1 overflow-y-auto scrollbar-thin px-2 pb-3">
+      </div>
+
+      <!-- Sidebar bottom -->
+      <div class="border-t border-gray-200 p-2 safe-bottom">
+        <button
+          id="settingsBtn"
+          class="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-gray-200 text-left">
+          <span>⚙️</span>
+          <span>Settings</span>
+        </button>
+
+        <button
+          id="systemPromptBtn"
+          class="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-gray-200 text-left">
+          <span>🧠</span>
+          <span>System Prompt</span>
+        </button>
+
+        <button
+          id="themeBtn"
+          class="w-full flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-gray-200 text-left">
+          <span id="themeIcon">🌙</span>
+          <span id="themeText">Dark Mode</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- MAIN -->
+    <main class="flex-1 min-w-0 min-h-screen flex flex-col">
+
+      <!-- Top bar -->
+      <header class="h-14 shrink-0 flex items-center justify-between px-3 md:px-5 border-b border-gray-100 bg-white/95 backdrop-blur sticky top-0 z-30">
+
+        <div class="flex items-center gap-2 min-w-0">
+
+          <button
+            id="hamburger"
+            class="md:hidden w-10 h-10 rounded-full hover:bg-gray-100 flex items-center justify-center"
+            aria-label="Open sidebar">
+            ☰
+          </button>
+
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-gray-900 text-white flex items-center justify-center font-bold">
+              AI
+            </div>
+
+            <div class="min-w-0">
+              <div class="font-semibold truncate">Universal AI</div>
+              <div
+                id="modelLabel"
+                class="text-xs text-gray-400 truncate">
+                deepseek/deepseek-r1:free
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button
+          id="topSettingsBtn"
+          class="w-10 h-10 rounded-full hover:bg-gray-100 flex items-center justify-center"
+          aria-label="Settings">
+          ⚙️
+        </button>
+      </header>
+
+      <!-- CHAT AREA -->
+      <section
+        id="chatArea"
+        class="flex-1 overflow-y-auto scrollbar-thin">
+
+        <!-- Empty state -->
+        <div
+          id="emptyState"
+          class="min-h-[65vh] flex items-center justify-center px-5">
+
+          <div class="w-full max-w-2xl text-center">
+
+            <div class="mx-auto mb-5 w-16 h-16 rounded-2xl bg-gray-900 text-white flex items-center justify-center text-xl font-bold shadow-lg">
+              AI
+            </div>
+
+            <h1 class="text-3xl md:text-4xl font-semibold mb-3">
+              How can I help you?
+            </h1>
+
+            <p class="text-gray-500 mb-8">
+              Ask anything, write code, analyze ideas, or explore a topic.
+            </p>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
+
+              <button
+                class="suggestion rounded-2xl border border-gray-200 p-4 hover:bg-gray-50"
+                data-prompt="Explain artificial intelligence in simple language.">
+                <div class="font-medium">Explain something</div>
+                <div class="text-sm text-gray-500 mt-1">
+                  Explain AI in simple language
+                </div>
+              </button>
+
+              <button
+                class="suggestion rounded-2xl border border-gray-200 p-4 hover:bg-gray-50"
+                data-prompt="Give me a creative idea for a useful mobile app.">
+                <div class="font-medium">Generate ideas</div>
+                <div class="text-sm text-gray-500 mt-1">
+                  Create a useful app idea
+                </div>
+              </button>
+
+              <button
+                class="suggestion rounded-2xl border border-gray-200 p-4 hover:bg-gray-50"
+                data-prompt="Write a Python program that calculates the Fibonacci sequence.">
+                <div class="font-medium">Write code</div>
+                <div class="text-sm text-gray-500 mt-1">
+                  Create a Python example
+                </div>
+              </button>
+
+              <button
+                class="suggestion rounded-2xl border border-gray-200 p-4 hover:bg-gray-50"
+                data-prompt="Give me a study plan for learning programming.">
+                <div class="font-medium">Make a plan</div>
+                <div class="text-sm text-gray-500 mt-1">
+                  Build a programming study plan
+                </div>
+              </button>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- Messages -->
+        <div
+          id="messages"
+          class="hidden max-w-4xl mx-auto w-full px-3 md:px-5 py-6">
+        </div>
+
+        <!-- Bottom spacer -->
+        <div class="h-32"></div>
+      </section>
+
+      <!-- INPUT AREA -->
+      <footer class="sticky bottom-0 z-20 bg-white/95 backdrop-blur border-t border-gray-100 safe-bottom">
+
+        <div class="max-w-4xl mx-auto w-full px-3 md:px-5 pt-3 pb-3">
+
+          <div
+            class="rounded-2xl border border-gray-300 bg-white shadow-lg focus-within:ring-2 focus-within:ring-gray-200">
+
+            <textarea
+              id="messageInput"
+              rows="1"
+              placeholder="Message Universal AI..."
+              class="w-full bg-transparent px-4 pt-4 pb-2 outline-none max-h-40 overflow-y-auto"
+              autocomplete="off"></textarea>
+
+            <div class="flex items-center justify-between px-3 pb-2">
+
+              <div class="flex items-center gap-1">
+
+                <button
+                  id="clearInputBtn"
+                  class="w-9 h-9 rounded-full hover:bg-gray-100 text-gray-500"
+                  title="Clear input">
+                  ✕
+                </button>
+
+                <button
+                  id="systemPromptQuickBtn"
+                  class="w-9 h-9 rounded-full hover:bg-gray-100 text-gray-500"
+                  title="System prompt">
+                  🧠
+                </button>
+
+              </div>
+
+              <button
+                id="sendBtn"
+                class="send-button w-10 h-10 rounded-full bg-gray-900 text-white flex items-center justify-center hover:bg-gray-700"
+                title="Send">
+                ➤
+              </button>
+
+            </div>
+          </div>
+
+          <div class="text-center text-xs text-gray-400 mt-2">
+            AI can make mistakes. Check important information.
+          </div>
+
+        </div>
+      </footer>
+
+    </main>
+  </div>
+
+
+  <!-- SETTINGS MODAL -->
+  <div
+    id="settingsModal"
+    class="hidden fixed inset-0 z-[100] bg-black/40 p-4 flex items-center justify-center">
+
+    <div class="w-full max-w-md rounded-2xl bg-white shadow-2xl overflow-hidden">
+
+      <div class="flex items-center justify-between p-5 border-b">
+        <div>
+          <h2 class="text-lg font-semibold">Settings</h2>
+          <p class="text-sm text-gray-500">
+            Configure OpenRouter
+          </p>
+        </div>
+
+        <button
+          data-close-modal="settingsModal"
+          class="w-9 h-9 rounded-full hover:bg-gray-100">
+          ✕
+        </button>
+      </div>
+
+      <div class="p-5 space-y-5">
+
+        <div>
+          <label class="block text-sm font-medium mb-2">
+            OpenRouter API Key
+          </label>
+
+          <input
+            id="apiKeyInput"
+            type="password"
+            placeholder="sk-or-..."
+            class="w-full rounded-xl border border-gray-300 px-3 py-3 outline-none focus:ring-2 focus:ring-gray-300">
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-2">
+            Model Name
+          </label>
+
+          <input
+            id="modelInput"
+            type="text"
+            placeholder="deepseek/deepseek-r1:free"
+            class="w-full rounded-xl border border-gray-300 px-3 py-3 outline-none focus:ring-2 focus:ring-gray-300">
+        </div>
+
+        <div class="text-xs text-gray-500 leading-relaxed">
+          Your API key is stored locally in this browser using localStorage.
+          Do not use this approach for a public production application with
+          shared users.
+        </div>
+
+        <button
+          id="saveSettingsBtn"
+          class="w-full rounded-xl bg-gray-900 text-white py-3 font-medium hover:bg-gray-700">
+          Save Settings
+        </button>
+
+      </div>
+    </div>
+  </div>
+
+
+  <!-- SYSTEM PROMPT MODAL -->
+  <div
+    id="systemPromptModal"
+    class="hidden fixed inset-0 z-[100] bg-black/40 p-4 flex items-center justify-center">
+
+    <div class="w-full max-w-lg rounded-2xl bg-white shadow-2xl overflow-hidden">
+
+      <div class="flex items-center justify-between p-5 border-b">
+        <div>
+          <h2 class="text-lg font-semibold">System Prompt</h2>
+          <p class="text-sm text-gray-500">
+            Customize how the AI behaves.
+          </p>
+        </div>
+
+        <button
+          data-close-modal="systemPromptModal"
+          class="w-9 h-9 rounded-full hover:bg-gray-100">
+          ✕
+        </button>
+      </div>
+
+      <div class="p-5">
+
+        <textarea
+          id="systemPromptInput"
+          rows="8"
+          placeholder="Example: You are a helpful university AI assistant..."
+          class="w-full rounded-xl border border-gray-300 p-3 outline-none focus:ring-2 focus:ring-gray-300"></textarea>
+
+        <div class="flex gap-2 mt-4">
+
+          <button
+            id="clearSystemPromptBtn"
+            class="flex-1 rounded-xl border border-gray-300 py-3 hover:bg-gray-50">
+            Clear
+          </button>
+
+          <button
+            id="saveSystemPromptBtn"
+            class="flex-1 rounded-xl bg-gray-900 text-white py-3 hover:bg-gray-700">
+            Save
+          </button>
+
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+
+  <!-- RENAME MODAL -->
+  <div
+    id="renameModal"
+    class="hidden fixed inset-0 z-[110] bg-black/40 p-4 flex items-center justify-center">
+
+    <div class="w-full max-w-sm rounded-2xl bg-white shadow-2xl p-5">
+
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-semibold">Rename Chat</h2>
+
+        <button
+          data-close-modal="renameModal"
+          class="w-9 h-9 rounded-full hover:bg-gray-100">
+          ✕
+        </button>
+      </div>
+
+      <input
+        id="renameInput"
+        type="text"
+        class="w-full rounded-xl border border-gray-300 px-3 py-3 outline-none focus:ring-2 focus:ring-gray-300">
+
+      <button
+        id="renameSaveBtn"
+        class="w-full mt-4 rounded-xl bg-gray-900 text-white py-3 hover:bg-gray-700">
+        Rename
+      </button>
+
+    </div>
+  </div>
+
+
+  <!-- CONFIRM DELETE MODAL -->
+  <div
+    id="deleteModal"
+    class="hidden fixed inset-0 z-[110] bg-black/40 p-4 flex items-center justify-center">
+
+    <div class="w-full max-w-sm rounded-2xl bg-white shadow-2xl p-5">
+
+      <h2 class="font-semibold text-lg">Delete chat?</h2>
+
+      <p class="text-sm text-gray-500 mt-2">
+        This chat will be permanently removed from this browser.
+      </p>
+
+      <div class="flex gap-2 mt-5">
+
+        <button
+          data-close-modal="deleteModal"
+          class="flex-1 rounded-xl border border-gray-300 py-3 hover:bg-gray-50">
+          Cancel
+        </button>
+
+        <button
+          id="deleteConfirmBtn"
+          class="flex-1 rounded-xl bg-red-600 text-white py-3 hover:bg-red-700">
+          Delete
+        </button>
+
+      </div>
+
+    </div>
+  </div>
+
+
+  <!-- SCRIPT MUST BE AT THE VERY END OF BODY -->
+  <script>
+    (() => {
+      "use strict";
+
+      /* ==============================
+         CONSTANTS
+      ============================== */
+
+      const STORAGE = {
+        API_KEY: "universal_ai_api_key",
+        MODEL: "universal_ai_model",
+        CHATS: "universal_ai_chats",
+        ACTIVE_CHAT: "universal_ai_active_chat",
+        DARK_MODE: "universal_ai_dark_mode",
+        GLOBAL_SYSTEM_PROMPT: "universal_ai_system_prompt"
+      };
+
+      const DEFAULT_MODEL = "deepseek/deepseek-r1:free";
+      const OPENROUTER_URL =
+        "https://openrouter.ai/api/v1/chat/completions";
+
+
+      /* ==============================
+         SAFE HELPERS
+      ============================== */
+
+      const $ = (id) => document.getElementById(id);
+
+      function safeJSONParse(value, fallback) {
+        try {
+          if (!value) return fallback;
+          const parsed = JSON.parse(value);
+          return parsed ?? fallback;
+        } catch {
+          return fallback;
+        }
+      }
+
+      function generateId() {
+        return "chat_" +
+          Date.now().toString(36) +
+          "_" +
+          Math.random().toString(36).slice(2, 9);
+      }
+
+      function escapeHTML(value) {
+        const div = document.createElement("div");
+        div.textContent = String(value ?? "");
+        return div.innerHTML;
+      }
+
+      function safeMarkdown(value) {
+        const text = String(value ?? "");
+
+        try {
+          if (
+            typeof marked !== "undefined" &&
+            typeof marked.parse === "function"
+          ) {
+            return marked.parse(text);
+          }
+        } catch (error) {
+          console.warn("Markdown rendering failed:", error);
+        }
+
+        return escapeHTML(text).replace(/\n/g, "<br>");
+      }
+
+
+      /* ==============================
+         STATE
+      ============================== */
+
+      let apiKey =
+        localStorage.getItem(STORAGE.API_KEY) || "";
+
+      let model =
+        localStorage.getItem(STORAGE.MODEL) || DEFAULT_MODEL;
+
+      let chats =
+        safeJSONParse(
+          localStorage.getItem(STORAGE.CHATS),
+          []
+        );
+
+      let activeChatId =
+        localStorage.getItem(STORAGE.ACTIVE_CHAT) || null;
+
+      let globalSystemPrompt =
+        localStorage.getItem(
+          STORAGE.GLOBAL_SYSTEM_PROMPT
+        ) || "";
+
+      let isStreaming = false;
+      let renameChatId = null;
+      let deleteChatId = null;
+
+
+      /* ==============================
+         CHAT DATA
+      ============================== */
+
+      function createChat() {
+        const chat = {
+          id: generateId(),
+          title: "New Chat",
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          systemPrompt: globalSystemPrompt,
+          messages: []
+        };
+
+        chats.unshift(chat);
+        activeChatId = chat.id;
+
+        saveChats();
+        renderAll();
+
+        closeMobileSidebar();
+
+        return chat;
+      }
+
+      function getActiveChat() {
+        if (!Array.isArray(chats)) {
+          chats = [];
+        }
+
+        return chats.find(
+          chat => chat && chat.id === activeChatId
+        ) || null;
+      }
+
+      function saveChats() {
+        try {
+          localStorage.setItem(
+            STORAGE.CHATS,
+            JSON.stringify(chats)
+          );
+
+          if (activeChatId) {
+            localStorage.setItem(
+              STORAGE.ACTIVE_CHAT,
+              activeChatId
+            );
+          }
+        } catch (error) {
+          console.warn("Could not save chats:", error);
+        }
+      }
+
+      function selectChat(id) {
+        const exists = chats.some(
+          chat => chat && chat.id === id
+        );
+
+        if (!exists) return;
+
+        activeChatId = id;
+
+        localStorage.setItem(
+          STORAGE.ACTIVE_CHAT,
+          activeChatId
+        );
+
+        renderAll();
+        closeMobileSidebar();
+      }
+
+      function deleteChat(id) {
+        chats = chats.filter(
+          chat => chat && chat.id !== id
+        );
+
+        if (activeChatId === id) {
+          activeChatId =
+            chats.length > 0
+              ? chats[0].id
+              : null;
+        }
+
+        saveChats();
+
+        if (!activeChatId) {
+          createChat();
+          return;
+        }
+
+        renderAll();
+      }
+
+      function renameChat(id, newTitle) {
+        const chat = chats.find(
+          item => item && item.id === id
+        );
+
+        if (!chat) return;
+
+        const cleanTitle =
+          String(newTitle || "").trim();
+
+        if (!cleanTitle) return;
+
+        chat.title =
+          cleanTitle.slice(0, 80);
+
+        chat.updatedAt = Date.now();
+
+        saveChats();
+        renderAll();
+      }
+
+      function updateChatTitle(chat, firstUserMessage) {
+        if (!chat) return;
+
+        if (
+          !chat.title ||
+          chat.title === "New Chat"
+        ) {
+          const clean =
+            String(firstUserMessage || "")
+              .replace(/\s+/g, " ")
+              .trim();
+
+          chat.title =
+            clean.length > 40
+              ? clean.slice(0, 40) + "..."
+              : clean || "New Chat";
+        }
+
+        chat.updatedAt = Date.now();
+      }
+
+
+      /* ==============================
+         RENDER SIDEBAR
+      ============================== */
+
+      function renderChatList(filter = "") {
+        const list = $("chatList");
+
+        if (!list) return;
+
+        list.innerHTML = "";
+
+        const search =
+          String(filter || "")
+            .trim()
+            .toLowerCase();
+
+        const filtered = chats.filter(chat => {
+          if (!chat) return false;
+
+          if (!search) return true;
+
+          return String(chat.title || "")
+            .toLowerCase()
+            .includes(search);
+        });
+
+        if (filtered.length === 0) {
+          const empty = document.createElement("div");
+
+          empty.className =
+            "text-center text-sm text-gray-400 py-8 px-3";
+
+          empty.textContent =
+            search
+              ? "No chats found."
+              : "No conversations yet.";
+
+          list.appendChild(empty);
+          return;
+        }
+
+        filtered.forEach(chat => {
+          const wrapper =
+            document.createElement("div");
+
+          wrapper.className =
+            "sidebar-item group relative rounded-xl mb-1 " +
+            (chat.id === activeChatId
+              ? "bg-gray-200"
+              : "");
+
+          const button =
+            document.createElement("button");
+
+          button.className =
+            "w-full text-left px-3 py-3 pr-16 rounded-xl";
+
+          button.title = chat.title || "New Chat";
+
+          button.innerHTML = `
+            <div class="flex items-center gap-2">
+              <span class="text-gray-400">💬</span>
+              <span class="truncate text-sm font-medium">
+                ${escapeHTML(chat.title || "New Chat")}
+              </span>
+            </div>
+          `;
+
+          button.addEventListener(
+            "click",
+            () => selectChat(chat.id)
+          );
+
+          const actions =
+            document.createElement("div");
+
+          actions.className =
+            "absolute right-1 top-1/2 -translate-y-1/2 " +
+            "hidden group-hover:flex gap-1";
+
+          const rename =
+            document.createElement("button");
+
+          rename.className =
+            "w-8 h-8 rounded-lg hover:bg-gray-300";
+
+          rename.title = "Rename";
+          rename.textContent = "✏️";
+
+          rename.addEventListener(
+            "click",
+            (event) => {
+              event.stopPropagation();
+              openRenameModal(chat.id);
+            }
+          );
+
+          const del =
+            document.createElement("button");
+
+          del.className =
+            "w-8 h-8 rounded-lg hover:bg-gray-300";
+
+          del.title = "Delete";
+          del.textContent = "🗑️";
+
+          del.addEventListener(
+            "click",
+            (event) => {
+              event.stopPropagation();
+              openDeleteModal(chat.id);
+            }
+          );
+
+          actions.appendChild(rename);
+          actions.appendChild(del);
+
+          wrapper.appendChild(button);
+          wrapper.appendChild(actions);
+
+          list.appendChild(wrapper);
+        });
+      }
+
+
+      /* ==============================
+         RENDER CHAT
+      ============================== */
+
+      function renderMessages() {
+        const messagesEl = $("messages");
+        const emptyState = $("emptyState");
+
+        if (!messagesEl || !emptyState) return;
+
+        const chat = getActiveChat();
+
+        if (
+          !chat ||
+          !Array.isArray(chat.messages) ||
+          chat.messages.length === 0
+        ) {
+          messagesEl.classList.add("hidden");
+          emptyState.classList.remove("hidden");
+          messagesEl.innerHTML = "";
+          return;
+        }
+
+        emptyState.classList.add("hidden");
+        messagesEl.classList.remove("hidden");
+
+        messagesEl.innerHTML = "";
+
+        chat.messages.forEach(
+          (message, index) => {
+
+            if (!message) return;
+
+            const isUser =
+              message.role === "user";
+
+            const row =
+              document.createElement("div");
+
+            row.className =
+              "w-full flex mb-6 " +
+              (isUser
+                ? "justify-end"
+                : "justify-start");
+
+            const container =
+              document.createElement("div");
+
+            container.className =
+              isUser
+                ? "max-w-[85%] md:max-w-[75%]"
+                : "max-w-[95%] md:max-w-[90%]";
+
+            if (isUser) {
+              const bubble =
+                document.createElement("div");
+
+              bubble.className =
+                "rounded-2xl rounded-br-md " +
+                "bg-gray-100 px-4 py-3";
+
+              bubble.innerHTML =
+                safeMarkdown(message.content);
+
+              container.appendChild(bubble);
+
+            } else {
+
+              const aiHeader =
+                document.createElement("div");
+
+              aiHeader.className =
+                "flex items-center gap-2 mb-2";
+
+              aiHeader.innerHTML = `
+                <div class="w-7 h-7 rounded-lg bg-gray-900 text-white
+                            flex items-center justify-center text-xs font-bold">
+                  AI
+                </div>
+                <span class="text-sm font-medium">Universal AI</span>
+              `;
+
+              const content =
+                document.createElement("div");
+
+              content.className =
+                "message-content text-gray-800";
+
+              content.innerHTML =
+                safeMarkdown(message.content);
+
+              container.appendChild(aiHeader);
+              container.appendChild(content);
+
+            }
+
+            row.appendChild(container);
+            messagesEl.appendChild(row);
+          }
+        );
+
+        requestAnimationFrame(() => {
+          const area = $("chatArea");
+
+          if (area) {
+            area.scrollTop = area.scrollHeight;
+          }
+        });
+      }
+
+      function renderAll() {
+        renderChatList(
+          $("chatSearch")
+            ? $("chatSearch").value
+            : ""
+        );
+
+        renderMessages();
+
+        updateModelLabel();
+      }
+
+
+      /* ==============================
+         MODEL
+      ============================== */
+
+      function updateModelLabel() {
+        const label = $("modelLabel");
+
+        if (!label) return;
+
+        label.textContent =
+          model || DEFAULT_MODEL;
+      }
+
+
+      /* ==============================
+         MOBILE SIDEBAR
+      ============================== */
+
+      function openMobileSidebar() {
+        const sidebar = $("sidebar");
+        const overlay = $("mobileOverlay");
+
+        if (!sidebar || !overlay) return;
+
+        sidebar.classList.add("open");
+        overlay.classList.remove("hidden");
+      }
+
+      function closeMobileSidebar() {
+        const sidebar = $("sidebar");
+        const overlay = $("mobileOverlay");
+
+        if (!sidebar || !overlay) return;
+
+        sidebar.classList.remove("open");
+        overlay.classList.add("hidden");
+      }
+
+
+      /* ==============================
+         MODALS
+      ============================== */
+
+      function openModal(id) {
+        const modal = $(id);
+
+        if (!modal) return;
+
+        modal.classList.remove("hidden");
+
+        setTimeout(() => {
+          const firstInput =
+            modal.querySelector(
+              "input, textarea"
+            );
+
+          if (firstInput) {
+            try {
+              firstInput.focus();
+            } catch {}
+          }
+        }, 50);
+      }
+
+      function closeModal(id) {
+        const modal = $(id);
+
+        if (!modal) return;
+
+        modal.classList.add("hidden");
+      }
+
+
+      function openRenameModal(id) {
+        const chat =
+          chats.find(
+            item => item && item.id === id
+          );
+
+        if (!chat) return;
+
+        renameChatId = id;
+
+        const input = $("renameInput");
+
+        if (input) {
+          input.value =
+            chat.title || "New Chat";
+        }
+
+        openModal("renameModal");
+      }
+
+
+      function openDeleteModal(id) {
+        const exists =
+          chats.some(
+            chat => chat && chat.id === id
+          );
+
+        if (!exists) return;
+
+        deleteChatId = id;
+
+        openModal("deleteModal");
+      }
+
+
+      /* ==============================
+         SETTINGS
+      ============================== */
+
+      function loadSettingsUI() {
+        const apiInput = $("apiKeyInput");
+        const modelInput = $("modelInput");
+
+        if (apiInput) {
+          apiInput.value = apiKey;
+        }
+
+        if (modelInput) {
+          modelInput.value =
+            model || DEFAULT_MODEL;
+        }
+      }
+
+      function saveSettings() {
+        const apiInput = $("apiKeyInput");
+        const modelInput = $("modelInput");
+
+        apiKey =
+          apiInput
+            ? apiInput.value.trim()
+            : apiKey;
+
+        model =
+          modelInput
+            ? modelInput.value.trim()
+            : DEFAULT_MODEL;
+
+        if (!model) {
+          model = DEFAULT_MODEL;
+        }
+
+        try {
+          localStorage.setItem(
+            STORAGE.API_KEY,
+            apiKey
+          );
+
+          localStorage.setItem(
+            STORAGE.MODEL,
+            model
+          );
+        } catch (error) {
+          console.warn(
+            "Could not save settings:",
+            error
+          );
+        }
+
+        updateModelLabel();
+        closeModal("settingsModal");
+      }
+
+
+      /* ==============================
+         SYSTEM PROMPT
+      ============================== */
+
+      function loadSystemPromptUI() {
+        const input =
+          $("systemPromptInput");
+
+        const chat = getActiveChat();
+
+        if (!input) return;
+
+        input.value =
+          chat && typeof chat.systemPrompt === "string"
+            ? chat.systemPrompt
+            : globalSystemPrompt;
+      }
+
+      function saveSystemPrompt() {
+        const input =
+          $("systemPromptInput");
+
+        if (!input) return;
+
+        const value =
+          input.value.trim();
+
+        globalSystemPrompt = value;
+
+        try {
+          localStorage.setItem(
+            STORAGE.GLOBAL_SYSTEM_PROMPT,
+            value
+          );
+        } catch {}
+
+        const chat = getActiveChat();
+
+        if (chat) {
+          chat.systemPrompt = value;
+          chat.updatedAt = Date.now();
+          saveChats();
+        }
+
+        closeModal("systemPromptModal");
+      }
+
+
+      /* ==============================
+         DARK MODE
+      ============================== */
+
+      function applyTheme() {
+        let dark = false;
+
+        try {
+          dark =
+            localStorage.getItem(
+              STORAGE.DARK_MODE
+            ) === "true";
+        } catch {}
+
+        document.body.classList.toggle(
+          "dark",
+          dark
+        );
+
+        const app = $("app");
+
+        if (app) {
+          app.classList.toggle(
+            "bg-gray-900",
+            dark
+          );
+
+          app.classList.toggle(
+            "text-gray-100",
+            dark
+          );
+        }
+
+        document.documentElement.style.colorScheme =
+          dark ? "dark" : "light";
+
+        updateDarkThemeClasses(dark);
+      }
+
+      function updateDarkThemeClasses(dark) {
+
+        const selectors = [
+          "#sidebar",
+          "header",
+          "footer"
+        ];
+
+        selectors.forEach(selector => {
+          const el = document.querySelector(selector);
+
+          if (!el) return;
+
+          if (dark) {
+            el.classList.add(
+              "bg-gray-900",
+              "text-gray-100",
+              "border-gray-700"
+            );
+
+            el.classList.remove(
+              "bg-white",
+              "bg-gray-50",
+              "border-gray-100",
+              "border-gray-200"
+            );
+          } else {
+            el.classList.remove(
+              "bg-gray-900",
+              "text-gray-100",
+              "border-gray-700"
+            );
+          }
+        });
+
+        const input =
+          $("messageInput");
+
+        if (input) {
+          if (dark) {
+            input.classList.add(
+              "text-gray-100",
+              "placeholder-gray-500"
+            );
+          } else {
+            input.classList.remove(
+              "text-gray-100",
+              "placeholder-gray-500"
+            );
+          }
+        }
+
+        const inputBox =
+          $("messageInput")
+            ? $("messageInput").parentElement
+            : null;
+
+        if (inputBox) {
+          if (dark) {
+            inputBox.classList.add(
+              "bg-gray-800",
+              "border-gray-600"
+            );
+
+            inputBox.classList.remove(
+              "bg-white",
+              "border-gray-300"
+            );
+          } else {
+            inputBox.classList.remove(
+              "bg-gray-800",
+              "border-gray-600"
+            );
+          }
+        }
+
+        const icon = $("themeIcon");
+        const text = $("themeText");
+
+        if (icon) {
+          icon.textContent =
+            dark ? "☀️" : "🌙";
+        }
+
+        if (text) {
+          text.textContent =
+            dark ? "Light Mode" : "Dark Mode";
+        }
+      }
+
+      function toggleTheme() {
+        let current = false;
+
+        try {
+          current =
+            localStorage.getItem(
+              STORAGE.DARK_MODE
+            ) === "true";
+        } catch {}
+
+        try {
+          localStorage.setItem(
+            STORAGE.DARK_MODE,
+            String(!current)
+          );
+        } catch {}
+
+        applyTheme();
+      }
+
+
+      /* ==============================
+         INPUT AUTO RESIZE
+      ============================== */
+
+      function resizeTextarea() {
+        const input =
+          $("messageInput");
+
+        if (!input) return;
+
+        input.style.height = "auto";
+
+        input.style.height =
+          Math.min(
+            input.scrollHeight,
+            160
+          ) + "px";
+      }
+
+
+      /* ==============================
+         TYPING INDICATOR
+      ============================== */
+
+      function showTypingIndicator() {
+        const messagesEl = $("messages");
+
+        if (!messagesEl) return;
+
+        const row =
+          document.createElement("div");
+
+        row.id = "typingIndicator";
+
+        row.className =
+          "flex justify-start mb-6";
+
+        row.innerHTML = `
+          <div>
+            <div class="flex items-center gap-2 mb-2">
+              <div class="w-7 h-7 rounded-lg bg-gray-900 text-white
+                          flex items-center justify-center text-xs font-bold">
+                AI
+              </div>
+              <span class="text-sm font-medium">
+                Universal AI
+              </span>
+            </div>
+
+            <div class="flex gap-1 px-2 py-2">
+              <span class="typing-dot">●</span>
+              <span class="typing-dot">●</span>
+              <span class="typing-dot">●</span>
+            </div>
+          </div>
+        `;
+
+        messagesEl.appendChild(row);
+
+        const area = $("chatArea");
+
+        if (area) {
+          area.scrollTop =
+            area.scrollHeight;
+        }
+      }
+
+      function removeTypingIndicator() {
+        const indicator =
+          $("typingIndicator");
+
+        if (indicator) {
+          indicator.remove();
+        }
+      }
+
+
+      /* ==============================
+         STREAMING
+      ============================== */
+
+      async function sendMessage() {
+
+        if (isStreaming) return;
+
+        const input =
+          $("messageInput");
+
+        if (!input) return;
+
+        const userText =
+          input.value.trim();
+
+        if (!userText) return;
+
+        if (!apiKey) {
+          openModal("settingsModal");
+
+          alert(
+            "Please add your OpenRouter API key in Settings."
+          );
+
+          return;
+        }
+
+        let chat = getActiveChat();
+
+        if (!chat) {
+          chat = createChat();
+        }
+
+        if (!Array.isArray(chat.messages)) {
+          chat.messages = [];
+        }
+
+        chat.messages.push({
+          role: "user",
+          content: userText
+        });
+
+        updateChatTitle(
+          chat,
+          userText
+        );
+
+        chat.updatedAt = Date.now();
+
+        input.value = "";
+        resizeTextarea();
+
+        saveChats();
+        renderAll();
+
+        isStreaming = true;
+
+        const sendButton =
+          $("sendBtn");
+
+        if (sendButton) {
+          sendButton.disabled = true;
+          sendButton.textContent = "■";
+        }
+
+        await streamAIResponse(chat);
+
+        isStreaming = false;
+
+        if (sendButton) {
+          sendButton.disabled = false;
+          sendButton.textContent = "➤";
+        }
+
+        saveChats();
+        renderAll();
+      }
+
+
+      function buildAPIMessages(chat) {
+
+        const result = [];
+
+        const systemPrompt =
+          chat && typeof chat.systemPrompt === "string"
+            ? chat.systemPrompt.trim()
+            : "";
+
+        if (systemPrompt) {
+          result.push({
+            role: "system",
+            content: systemPrompt
+          });
+        }
+
+        if (
+          chat &&
+          Array.isArray(chat.messages)
+        ) {
+          chat.messages.forEach(message => {
+
+            if (!message) return;
+
+            if (
+              message.role !== "user" &&
+              message.role !== "assistant"
+            ) {
+              return;
+            }
+
+            result.push({
+              role: message.role,
+              content:
+                String(message.content || "")
+            });
+          });
+        }
+
+        return result;
+      }
+
+
+      async function streamAIResponse(chat) {
+
+        removeTypingIndicator();
+
+        const messagesEl =
+          $("messages");
+
+        if (!messagesEl) return;
+
+        showTypingIndicator();
+
+        const controller =
+          new AbortController();
+
+        const timeout =
+          setTimeout(
+            () => controller.abort(),
+            120000
+          );
+
+        try {
+
+          const requestBody = {
+            model: model || DEFAULT_MODEL,
+            messages: buildAPIMessages(chat),
+            stream: true
+          };
+
+          const response =
+            await fetch(
+              OPENROUTER_URL,
+              {
+                method: "POST",
+                headers: {
+                  "Authorization":
+                    "Bearer " + apiKey,
+                  "Content-Type":
+                    "application/json",
+                  "HTTP-Referer":
+                    window.location.href,
+                  "X-Title":
+                    "Universal AI Chat"
+                },
+                body:
+                  JSON.stringify(
+                    requestBody
+                  ),
+                signal:
+                  controller.signal
+              }
+            );
+
+          clearTimeout(timeout);
+
+          removeTypingIndicator();
+
+          if (!response.ok) {
+
+            let errorText =
+              "Request failed.";
+
+            try {
+              const errorData =
+                await response.json();
+
+              errorText =
+                errorData?.error?.message ||
+                errorData?.message ||
+                errorText;
+
+            } catch {
+              try {
+                errorText =
+                  await response.text();
+              } catch {}
+            }
+
+            addAssistantMessage(
+              chat,
+              "⚠️ **API Error**\n\n" +
+              errorText
+            );
+
+            return;
+          }
+
+          if (!response.body) {
+            addAssistantMessage(
+              chat,
+              "⚠️ The browser did not provide a streaming response."
+            );
+
+            return;
+          }
+
+          const assistantMessage = {
+            role: "assistant",
+            content: ""
+          };
+
+          chat.messages.push(
+            assistantMessage
+          );
+
+          renderMessages();
+
+          const messageIndex =
+            chat.messages.length - 1;
+
+          const reader =
+            response.body.getReader();
+
+          const decoder =
+            new TextDecoder("utf-8");
+
+          let buffer = "";
+          let finished = false;
+
+          while (!finished) {
+
+            const { value, done } =
+              await reader.read();
+
+            if (done) break;
+
+            buffer +=
+              decoder.decode(
+                value,
+                { stream: true }
+              );
+
+            const lines =
+              buffer.split("\n");
+
+            buffer =
+              lines.pop() || "";
+
+            for (const rawLine of lines) {
+
+              const line =
+                rawLine.trim();
+
+              if (!line) continue;
+
+              if (
+                line === "data: [DONE]" ||
+                line === "[DONE]"
+              ) {
+                finished = true;
+                break;
+              }
+
+              if (
+                !line.startsWith("data:")
+              ) {
+                continue;
+              }
+
+              const data =
+                line.slice(5).trim();
+
+              if (!data) continue;
+
+              let parsed = null;
+
+              try {
+                parsed =
+                  JSON.parse(data);
+              } catch {
+                continue;
+              }
+
+              const delta =
+                parsed?.choices?.[0]?.delta;
+
+              let token = "";
+
+              if (delta) {
+                if (
+                  typeof delta.content ===
+                  "string"
+                ) {
+                  token =
+                    delta.content;
+                }
+              }
+
+              if (!token) {
+                const choice =
+                  parsed?.choices?.[0];
+
+                if (
+                  typeof choice?.text ===
+                  "string"
+                ) {
+                  token =
+                    choice.text;
+                }
+              }
+
+              if (!token) continue;
+
+              assistantMessage.content +=
+                token;
+
+              renderStreamingMessage(
+                messageIndex,
+                assistantMessage.content
+              );
+
+              chat.updatedAt = Date.now();
+
+              requestAnimationFrame(() => {
+                const area =
+                  $("chatArea");
+
+                if (area) {
+                  area.scrollTop =
+                    area.scrollHeight;
+                }
+              });
+            }
+          }
+
+          saveChats();
+
+        } catch (error) {
+
+          clearTimeout(timeout);
+          removeTypingIndicator();
+
+          console.error(
+            "Streaming error:",
+            error
+          );
+
+          let errorMessage =
+            "Something went wrong while contacting the AI.";
+
+          if (
+            error &&
+            error.name === "AbortError"
+          ) {
+            errorMessage =
+              "The request timed out. Please try again.";
+          } else if (
+            !navigator.onLine
+          ) {
+            errorMessage =
+              "You appear to be offline. Please check your internet connection.";
+          } else if (
+            error &&
+            error.message
+          ) {
+            errorMessage =
+              error.message;
+          }
+
+          if (
+            !chat.messages.some(
+              message =>
+                message &&
+                message.role === "assistant" &&
+                message.content
+            )
+          ) {
+            addAssistantMessage(
+              chat,
+              "⚠️ " + errorMessage
+            );
+          }
+
+        } finally {
+          removeTypingIndicator();
+        }
+      }
+
+
+      function renderStreamingMessage(
+        index,
+        content
+      ) {
+
+        const messagesEl =
+          $("messages");
+
+        if (!messagesEl) return;
+
+        const rows =
+          messagesEl.children;
+
+        const row =
+          rows[index];
+
+        if (!row) {
+          renderMessages();
+          return;
+        }
+
+        const contentElement =
+          row.querySelector(
+            ".message-content"
+          );
+
+        if (contentElement) {
+          contentElement.innerHTML =
+            safeMarkdown(content);
+        } else {
+          renderMessages();
+        }
+      }
+
+
+      function addAssistantMessage(
+        chat,
+        content
+      ) {
+
+        if (!chat) return;
+
+        if (!Array.isArray(chat.messages)) {
+          chat.messages = [];
+        }
+
+        chat.messages.push({
+          role: "assistant",
+          content: String(content || "")
+        });
+
+        chat.updatedAt = Date.now();
+
+        saveChats();
+        renderMessages();
+      }
+
+
+      /* ==============================
+         KEYBOARD
+      ============================== */
+
+      function handleInputKeydown(event) {
+
+        if (event.key === "Enter") {
+
+          if (
+            event.shiftKey ||
+            event.ctrlKey ||
+            event.metaKey
+          ) {
+            return;
+          }
+
+          event.preventDefault();
+
+          sendMessage();
+        }
+      }
+
+
+      /* ==============================
+         EVENTS
+      ============================== */
+
+      function setupEvents() {
+
+        const newChatBtn =
+          $("newChatBtn");
+
+        if (newChatBtn) {
+          newChatBtn.addEventListener(
+            "click",
+            createChat
+          );
+        }
+
+
+        const hamburger =
+          $("hamburger");
+
+        if (hamburger) {
+          hamburger.addEventListener(
+            "click",
+            openMobileSidebar
+          );
+        }
+
+
+        const sidebarClose =
+          $("sidebarClose");
+
+        if (sidebarClose) {
+          sidebarClose.addEventListener(
+            "click",
+            closeMobileSidebar
+          );
+        }
+
+
+        const overlay =
+          $("mobileOverlay");
+
+        if (overlay) {
+          overlay.addEventListener(
+            "click",
+            closeMobileSidebar
+          );
+        }
+
+
+        const settingsBtn =
+          $("settingsBtn");
+
+        if (settingsBtn) {
+          settingsBtn.addEventListener(
+            "click",
+            () => {
+              loadSettingsUI();
+              openModal("settingsModal");
+            }
+          );
+        }
+
+
+        const topSettingsBtn =
+          $("topSettingsBtn");
+
+        if (topSettingsBtn) {
+          topSettingsBtn.addEventListener(
+            "click",
+            () => {
+              loadSettingsUI();
+              openModal("settingsModal");
+            }
+          );
+        }
+
+
+        const saveSettingsBtn =
+          $("saveSettingsBtn");
+
+        if (saveSettingsBtn) {
+          saveSettingsBtn.addEventListener(
+            "click",
+            saveSettings
+          );
+        }
+
+
+        const systemPromptBtn =
+          $("systemPromptBtn");
+
+        if (systemPromptBtn) {
+          systemPromptBtn.addEventListener(
+            "click",
+            () => {
+              loadSystemPromptUI();
+              openModal("systemPromptModal");
+            }
+          );
+        }
+
+
+        const systemPromptQuickBtn =
+          $("systemPromptQuickBtn");
+
+        if (systemPromptQuickBtn) {
+          systemPromptQuickBtn.addEventListener(
+            "click",
+            () => {
+              loadSystemPromptUI();
+              openModal("systemPromptModal");
+            }
+          );
+        }
+
+
+        const saveSystemPromptBtn =
+          $("saveSystemPromptBtn");
+
+        if (saveSystemPromptBtn) {
+          saveSystemPromptBtn.addEventListener(
+            "click",
+            saveSystemPrompt
+          );
+        }
+
+
+        const clearSystemPromptBtn =
+          $("clearSystemPromptBtn");
+
+        if (clearSystemPromptBtn) {
+          clearSystemPromptBtn.addEventListener(
+            "click",
+            () => {
+              const input =
+                $("systemPromptInput");
+
+              if (input) {
+                input.value = "";
+              }
+            }
+          );
+        }
+
+
+        const themeBtn =
+          $("themeBtn");
+
+        if (themeBtn) {
+          themeBtn.addEventListener(
+            "click",
+            toggleTheme
+          );
+        }
+
+
+        const input =
+          $("messageInput");
+
+        if (input) {
+
+          input.addEventListener(
+            "input",
+            resizeTextarea
+          );
+
+          input.addEventListener(
+            "keydown",
+            handleInputKeydown
+          );
+        }
+
+
+        const sendBtn =
+          $("sendBtn");
+
+        if (sendBtn) {
+          sendBtn.addEventListener(
+            "click",
+            sendMessage
+          );
+        }
+
+
+        const clearInputBtn =
+          $("clearInputBtn");
+
+        if (clearInputBtn) {
+          clearInputBtn.addEventListener(
+            "click",
+            () => {
+
+              const input =
+                $("messageInput");
+
+              if (!input) return;
+
+              input.value = "";
+
+              resizeTextarea();
+
+              input.focus();
+            }
+          );
+        }
+
+
+        const search =
+          $("chatSearch");
+
+        if (search) {
+          search.addEventListener(
+            "input",
+            () => {
+              renderChatList(
+                search.value
+              );
+            }
+          );
+        }
+
+
+        const renameSaveBtn =
+          $("renameSaveBtn");
+
+        if (renameSaveBtn) {
+          renameSaveBtn.addEventListener(
+            "click",
+            () => {
+
+              if (!renameChatId) return;
+
+              const input =
+                $("renameInput");
+
+              renameChat(
+                renameChatId,
+                input
+                  ? input.value
+                  : ""
+              );
+
+              renameChatId = null;
+
+              closeModal("renameModal");
+            }
+          );
+        }
+
+
+        const deleteConfirmBtn =
+          $("deleteConfirmBtn");
+
+        if (deleteConfirmBtn) {
+          deleteConfirmBtn.addEventListener(
+            "click",
+            () => {
+
+              if (!deleteChatId) return;
+
+              const id =
+                deleteChatId;
+
+              deleteChatId = null;
+
+              closeModal("deleteModal");
+
+              deleteChat(id);
+            }
+          );
+        }
+
+
+        document
+          .querySelectorAll(
+            "[data-close-modal]"
+          )
+          .forEach(button => {
+
+            button.addEventListener(
+              "click",
+              () => {
+                closeModal(
+                  button.dataset.closeModal
+                );
+              }
+            );
+          });
+
+
+        document
+          .querySelectorAll(".suggestion")
+          .forEach(button => {
+
+            button.addEventListener(
+              "click",
+              () => {
+
+                const input =
+                  $("messageInput");
+
+                if (!input) return;
+
+                input.value =
+                  button.dataset.prompt || "";
+
+                resizeTextarea();
+                input.focus();
+              }
+            );
+          });
+
+
+        [
+          "settingsModal",
+          "systemPromptModal",
+          "renameModal",
+          "deleteModal"
+        ].forEach(id => {
+
+          const modal = $(id);
+
+          if (!modal) return;
+
+          modal.addEventListener(
+            "click",
+            event => {
+
+              if (
+                event.target === modal
+              ) {
+                closeModal(id);
+              }
+            }
+          );
+        });
+
+
+        document.addEventListener(
+          "keydown",
+          event => {
+
+            if (event.key !== "Escape") {
+              return;
+            }
+
+            [
+              "settingsModal",
+              "systemPromptModal",
+              "renameModal",
+              "deleteModal"
+            ].forEach(closeModal);
+
+            closeMobileSidebar();
+          }
+        );
+      }
+
+
+      /* ==============================
+         INITIALIZATION
+      ============================== */
+
+      function initialize() {
+
+        try {
+
+          if (!Array.isArray(chats)) {
+            chats = [];
+          }
+
+          /*
+           * Remove malformed chat records
+           * instead of allowing undefined
+           * access errors.
+           */
+          chats = chats.filter(
+            chat =>
+              chat &&
+              typeof chat === "object" &&
+              typeof chat.id === "string"
+          );
+
+          chats.forEach(chat => {
+
+            if (!Array.isArray(chat.messages)) {
+              chat.messages = [];
+            }
+
+            if (
+              typeof chat.title !==
+              "string"
+            ) {
+              chat.title = "New Chat";
+            }
+
+            if (
+              typeof chat.systemPrompt !==
+              "string"
+            ) {
+              chat.systemPrompt =
+                globalSystemPrompt;
+            }
+          });
+
+          const activeExists =
+            chats.some(
+              chat =>
+                chat.id === activeChatId
+            );
+
+          if (
+            !activeChatId ||
+            !activeExists
+          ) {
+
+            if (chats.length > 0) {
+
+              chats.sort(
+                (a, b) =>
+                  (b.updatedAt || 0) -
+                  (a.updatedAt || 0)
+              );
+
+              activeChatId =
+                chats[0].id;
+
+            } else {
+              createChat();
+            }
+          }
+
+          applyTheme();
+          setupEvents();
+          renderAll();
+          loadSettingsUI();
+          resizeTextarea();
+
+        } catch (error) {
+
+          console.error(
+            "Initialization error:",
+            error
+          );
+
+          /*
+           * Last-resort recovery.
+           * This prevents the application from
+           * becoming a blank page.
+           */
+          try {
+
+            chats = [];
+
+            const recoveryChat = {
+              id: generateId(),
+              title: "New Chat",
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+              systemPrompt:
+                globalSystemPrompt,
+              messages: []
+            };
+
+            chats.push(recoveryChat);
+            activeChatId =
+              recoveryChat.id;
+
+            saveChats();
+
+            setupEvents();
+            applyTheme();
+            renderAll();
+
+          } catch (fatalError) {
+
+            console.error(
+              "Fatal initialization error:",
+              fatalError
+            );
+
+            const app =
+              $("app");
+
+            if (app) {
+              app.innerHTML = `
+                <div class="min-h-screen flex items-center justify-center p-6">
+                  <div class="max-w-md text-center">
+                    <h1 class="text-xl font-semibold mb-2">
+                      Unable to load the app
+                    </h1>
+                    <p class="text-gray-500">
+                      Please refresh the page and try again.
+                    </p>
+                  </div>
+                </div>
+              `;
+            }
+          }
+        }
+
+        /*
+         * Loader is hidden ONLY after
+         * JavaScript initialization.
+         */
+        const loader =
+          $("loading");
+
+        if (loader) {
+          loader.style.display = "none";
+        }
+      }
+
+
+      /* ==============================
+         START APP
+      ============================== */
+
+      if (
+        document.readyState ===
+        "loading"
+      ) {
+        document.addEventListener(
+          "DOMContentLoaded",
+          initialize,
+          { once: true }
+        );
+      } else {
+        initialize();
+      }
+
+    })();
+  </script>
+
+</body>
+  </html>
